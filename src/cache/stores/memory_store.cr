@@ -18,57 +18,68 @@ module Cache
     end
 
     private def write_impl(key : String, value : V, *, expires_in = @expires_in)
-      all_keys << key
-
       {% if V == String %}
         value = Cache::DataCompressor.deflate(value) if @compress
       {% end %}
 
-      @cache[key] = Entry(V).new(value, expires_in)
-    end
-
-    private def read_impl(key : String)
-      if entry = @cache[key]?
-        if entry.expired?
-          delete_impl(key)
-
-          nil
-        else
-          value = entry.value
-
-          {% if V == String %}
-            value = Cache::DataCompressor.inflate(value) if @compress
-          {% end %}
-
-          value
-        end
+      @mutex.synchronize do
+        @cache[key] = Entry(V).new(value, expires_in)
+        all_keys << key
       end
     end
 
-    private def delete_impl(key : String) : Bool
-      all_keys.delete(key)
+    private def read_impl(key : String)
+      value = @mutex.synchronize do
+        if entry = @cache[key]?
+          if entry.expired?
+            delete_impl(key)
 
-      @cache.delete(key).nil? ? false : true
+            nil
+          else
+            entry.value
+          end
+        end
+      end
+
+      return if value.nil?
+
+      {% if V == String %}
+        value = Cache::DataCompressor.inflate(value) if @compress
+      {% end %}
+
+      value
+    end
+
+    private def delete_impl(key : String) : Bool
+      @mutex.synchronize do
+        all_keys.delete(key)
+
+        @cache.delete(key).nil? ? false : true
+      end
     end
 
     private def exists_impl(key : String) : Bool
-      if entry = @cache[key]?
-        if entry.expired?
-          delete_impl(key)
+      @mutex.synchronize do
+        if entry = @cache[key]?
+          if entry.expired?
+            delete_impl(key)
 
-          false
+            false
+          else
+            true
+          end
         else
-          true
+          false
         end
-      else
-        false
       end
     end
 
     def clear
-      clear_keys
+      @mutex.synchronize do
+        clear_keys
 
-      @cache.clear
+        @cache.clear
+      end
     end
   end
 end
