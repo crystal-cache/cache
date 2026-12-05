@@ -1,3 +1,4 @@
+require "mutex"
 require "./entry"
 
 module Cache
@@ -11,12 +12,13 @@ module Cache
   # All implementations should support `write`, `read`, `fetch`, `delete`, `exists?`, and `clear`.
   abstract struct Store(V)
     @keys : Set(String) = Set(String).new
+    @mutex : Mutex = Mutex.new(:reentrant)
     @namespace : String? = nil
     @expires_in : Time::Span = Time::Span::ZERO
 
     # Returns only non-expired keys in the cache.
     def keys : Set(String)
-      @keys.select { |key| exists?(key) }.to_set
+      @mutex.synchronize { @keys.to_a }.select { |key| exists?(key) }.to_set
     end
 
     # Returns all keys in the cache, including expired ones (for internal use).
@@ -128,19 +130,21 @@ module Cache
     abstract def clear
 
     private def clear_keys
-      all_keys.clear
+      @mutex.synchronize { all_keys.clear }
     end
 
     # Increment an integer value in the cache.
     #
     # Returns the updated value, or `nil` when the key is missing or not an integer.
     def increment(key : String, amount = 1)
-      if num = read(key)
-        return unless num.is_a?(Int)
+      @mutex.synchronize do
+        if num = read(key)
+          return unless num.is_a?(Int)
 
-        num += amount
-        write(key, num)
-        num
+          num += amount
+          write(key, num)
+          num
+        end
       end
     end
 
@@ -148,12 +152,14 @@ module Cache
     #
     # Returns the updated value, or `nil` when the key is missing or not an integer.
     def decrement(key : String, amount = 1)
-      if num = read(key)
-        return unless num.is_a?(Int)
+      @mutex.synchronize do
+        if num = read(key)
+          return unless num.is_a?(Int)
 
-        num -= amount
-        write(key, num)
-        num
+          num -= amount
+          write(key, num)
+          num
+        end
       end
     end
 
