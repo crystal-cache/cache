@@ -23,85 +23,112 @@ module Cache
     end
 
     private def write_impl(key : String, value : V, *, expires_in = @expires_in)
-      all_keys << key
-
       {% if V == String %}
         value = Cache::DataCompressor.deflate(value) if @compress
       {% end %}
 
-      file = key_file(key)
-      entry = Entry(V).new(value, expires_in)
+      @mutex.synchronize do
+        file = key_file(key)
+        entry = Entry(V).new(value, expires_in)
 
-      ensure_cache_path(File.dirname(file))
-      File.write(file, entry.to_yaml)
-    end
-
-    private def read_impl(key : String)
-      if entry = entry_for(key)
-        if entry.expired?
-          delete_impl(key)
-
-          nil
-        else
-          value = entry.value
-
-          {% if V == String %}
-            value = Cache::DataCompressor.inflate(value) if @compress
-          {% end %}
-
-          value
+        ensure_cache_path(File.dirname(file))
+        tmp_file = "#{file}.#{Random::Secure.hex(8)}.tmp"
+        begin
+          File.write(tmp_file, entry.to_yaml)
+          File.rename(tmp_file, file)
+        rescue ex
+          begin
+            File.delete(tmp_file)
+          rescue File::NotFoundError
+          end
+          raise ex
         end
+
+        all_keys << key
       end
     end
 
-    private def delete_impl(key : String) : Bool
-      all_keys.delete(key)
-      file = key_file(key)
+    private def read_impl(key : String)
+      value = @mutex.synchronize do
+        if entry = entry_for(key)
+          if entry.expired?
+            delete_impl(key)
 
-      return false unless File.exists?(file)
+            nil
+          else
+            entry.value
+          end
+        end
+      end
 
-      File.delete(file)
-      true
+      return if value.nil?
+
+      {% if V == String %}
+        value = Cache::DataCompressor.inflate(value) if @compress
+      {% end %}
+
+      value
     end
 
-    private def exists_impl(key : String) : Bool
-      if entry = entry_for(key)
-        if entry.expired?
-          delete_impl(key)
-
-          false
-        else
-          true
-        end
-      else
+    private def delete_impl(key : String) : Bool
+      @mutex.synchronize do
+        all_keys.delete(key)
+        File.delete(key_file(key))
+        true
+      rescue File::NotFoundError
         false
       end
     end
 
+    private def exists_impl(key : String) : Bool
+      @mutex.synchronize do
+        if entry = entry_for(key)
+          if entry.expired?
+            delete_impl(key)
+
+            false
+          else
+            true
+          end
+        else
+          false
+        end
+      end
+    end
+
     def clear
-      clear_keys
+      @mutex.synchronize do
+        clear_keys
 
-      return unless Dir.exists?(cache_path)
+        return unless Dir.exists?(cache_path)
 
-      root_dirs = Dir.entries(cache_path)
-      root_dirs = root_dirs.reject { |entry| EXCLUDED_DIRS.includes?(entry) }
+        root_dirs = begin
+          Dir.entries(cache_path)
+        rescue File::NotFoundError
+          return
+        end
 
-      files = root_dirs.map { |entry| File.join(cache_path, entry) }
+        root_dirs = root_dirs.reject { |entry| EXCLUDED_DIRS.includes?(entry) }
 
-      FileUtils.rm_r(files)
+        root_dirs.each do |entry|
+          path = File.join(cache_path, entry)
+          begin
+            FileUtils.rm_r(path)
+          rescue File::NotFoundError
+          end
+        end
+      end
     end
 
     private def entry_for(key : String)
-      file = key_file(key)
-
-      return unless File.exists?(file)
-
-      Entry(V).from_yaml(File.read(file))
+      Entry(V).from_yaml(File.read(key_file(key)))
+    rescue File::NotFoundError
+      nil
     end
 
     # Make sure a file path's directories exist.
     private def ensure_cache_path(path)
-      FileUtils.mkdir_p(path) unless File.exists?(path)
+      FileUtils.mkdir_p(path) unless Dir.exists?(path)
     end
 
     private def key_file(key : String)
