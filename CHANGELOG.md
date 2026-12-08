@@ -2,6 +2,8 @@
 
 ## [...]
 
+## 1.2.0
+
 * Make `FileStore#keys` discover entries written by other instances by persisting original keys; older entries remain readable but must be rewritten to appear in key listings
 * Preserve the original entry expiration when incrementing or decrementing counters in `MemoryStore` and `FileStore`
 * Fix concurrent access races in shared `MemoryStore` and `FileStore` instances, including lost `increment`/`decrement` updates and unsafe key iteration https://github.com/crystal-cache/cache/pull/51
