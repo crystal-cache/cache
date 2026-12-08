@@ -22,13 +22,36 @@ module Cache
     def initialize(@expires_in : Time::Span, @cache_path : String, @compress : Bool = false)
     end
 
+    def keys : Set(String)
+      @mutex.synchronize do
+        files = begin
+          Dir.children(@cache_path)
+        rescue File::NotFoundError
+          [] of String
+        end
+
+        files.each do |name|
+          next unless /\A[0-9a-f]{64}\z/.matches?(name)
+
+          file = File.join(@cache_path, name)
+          if entry = entry_from_file(file)
+            if key = entry.key
+              all_keys << key if file == key_file(key)
+            end
+          end
+        end
+
+        super
+      end
+    end
+
     private def write_impl(key : String, value : V, *, expires_in = @expires_in)
       {% if V == String %}
         value = Cache::DataCompressor.deflate(value) if @compress
       {% end %}
 
       @mutex.synchronize do
-        write_entry(key, Entry(V).new(value, expires_in))
+        write_entry(key, Entry(V).new(value, expires_in, key: key))
       end
     end
 
@@ -37,7 +60,7 @@ module Cache
 
       instrument(:write, key) do
         if entry = entry_for(key)
-          write_entry(key, Entry(V).new(value, expires_at: entry.expires_at))
+          write_entry(key, Entry(V).new(value, expires_at: entry.expires_at, key: key))
         end
       end
     end
@@ -134,7 +157,11 @@ module Cache
     end
 
     private def entry_for(key : String)
-      Entry(V).from_yaml(File.read(key_file(key)))
+      entry_from_file(key_file(key))
+    end
+
+    private def entry_from_file(file : String)
+      Entry(V).from_yaml(File.read(file))
     rescue File::NotFoundError
       nil
     end

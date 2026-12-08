@@ -279,6 +279,9 @@ cache.fetch("today") do
 end
 ```
 
+`FileStore#keys` lists non-expired entries from the cache directory, including entries written by other store instances.
+Original keys are stored alongside their values. Entries written by older versions remain readable, but must be rewritten before their keys can appear in listings.
+
 Cached data for `FileStore(String)` are not compressed by default.
 To enable compression, pass `compress: true` to the initializer.
 

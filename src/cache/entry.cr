@@ -9,12 +9,13 @@ module Cache
 
     getter value : V
     getter expires_at
+    getter key : String? = nil
 
-    def initialize(@value : V, expires_in : Time::Span = Time::Span::ZERO)
+    def initialize(@value : V, expires_in : Time::Span = Time::Span::ZERO, *, @key : String? = nil)
       @expires_at = Time.utc + expires_in
     end
 
-    def initialize(@value : V, *, @expires_at : Time)
+    def initialize(@value : V, *, @expires_at : Time, @key : String? = nil)
     end
 
     # Checks if the entry is expired.
