@@ -2,7 +2,7 @@ require "./spec_helper"
 
 describe "counter expiration" do
   {% for store_type in ["MemoryStore", "FileStore"] %}
-    context {{store_type}} do
+    context {{ store_type }} do
       [2.seconds, 10.seconds].each do |expires_in|
         it "preserves a #{expires_in} expiration when updating counters" do
           cache_path = File.join(Dir.tempdir, "cache-counter-expiration-#{Random::Secure.hex(8)}")
@@ -10,9 +10,9 @@ describe "counter expiration" do
           begin
             freeze do |time|
               {% if store_type == "FileStore" %}
-                store = Cache::{{store_type.id}}(Int32).new(expires_in: 5.seconds, cache_path: cache_path)
+                store = Cache::{{ store_type.id }}(Int32).new(expires_in: 5.seconds, cache_path: cache_path)
               {% else %}
-                store = Cache::{{store_type.id}}(Int32).new(expires_in: 5.seconds)
+                store = Cache::{{ store_type.id }}(Int32).new(expires_in: 5.seconds)
               {% end %}
 
               store.write("increment", 1, expires_in: expires_in)
