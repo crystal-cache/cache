@@ -14,6 +14,9 @@ module Cache
       @expires_at = Time.utc + expires_in
     end
 
+    def initialize(@value : V, *, @expires_at : Time)
+    end
+
     # Checks if the entry is expired.
     def expired?
       @expires_at && @expires_at <= Time.utc

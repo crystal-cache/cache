@@ -28,6 +28,15 @@ module Cache
       end
     end
 
+    private def write_counter(key : String, value : V)
+      key = namespace_key(key)
+
+      instrument(:write, key) do
+        entry = @cache[key]
+        @cache[key] = Entry(V).new(value, expires_at: entry.expires_at)
+      end
+    end
+
     private def read_impl(key : String)
       value = @mutex.synchronize do
         if entry = @cache[key]?

@@ -28,24 +28,37 @@ module Cache
       {% end %}
 
       @mutex.synchronize do
-        file = key_file(key)
-        entry = Entry(V).new(value, expires_in)
-
-        ensure_cache_path(File.dirname(file))
-        tmp_file = "#{file}.#{Random::Secure.hex(8)}.tmp"
-        begin
-          File.write(tmp_file, entry.to_yaml)
-          File.rename(tmp_file, file)
-        rescue ex
-          begin
-            File.delete(tmp_file)
-          rescue File::NotFoundError
-          end
-          raise ex
-        end
-
-        all_keys << key
+        write_entry(key, Entry(V).new(value, expires_in))
       end
+    end
+
+    private def write_counter(key : String, value : V)
+      key = namespace_key(key)
+
+      instrument(:write, key) do
+        if entry = entry_for(key)
+          write_entry(key, Entry(V).new(value, expires_at: entry.expires_at))
+        end
+      end
+    end
+
+    private def write_entry(key : String, entry : Entry(V))
+      file = key_file(key)
+
+      ensure_cache_path(File.dirname(file))
+      tmp_file = "#{file}.#{Random::Secure.hex(8)}.tmp"
+      begin
+        File.write(tmp_file, entry.to_yaml)
+        File.rename(tmp_file, file)
+      rescue ex
+        begin
+          File.delete(tmp_file)
+        rescue File::NotFoundError
+        end
+        raise ex
+      end
+
+      all_keys << key
     end
 
     private def read_impl(key : String)

@@ -142,7 +142,7 @@ module Cache
           return unless num.is_a?(Int)
 
           num += amount
-          write(key, num)
+          write_counter(key, num)
           num
         end
       end
@@ -157,10 +157,15 @@ module Cache
           return unless num.is_a?(Int)
 
           num -= amount
-          write(key, num)
+          write_counter(key, num)
           num
         end
       end
+    end
+
+    # Stores can override this to preserve counter expiration. Called with @mutex held.
+    private def write_counter(key : String, value : V)
+      write(key, value)
     end
 
     private def namespace_key(key : String) : String
