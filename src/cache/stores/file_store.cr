@@ -15,7 +15,8 @@ module Cache
   # end
   # ```
   struct FileStore(V) < Store(V)
-    EXCLUDED_DIRS = [".", ".."]
+    EXCLUDED_DIRS  = [".", ".."]
+    private ENTRY_FILENAME = /\A[0-9a-f]{64}\z/
 
     property cache_path
 
@@ -31,7 +32,7 @@ module Cache
         end
 
         files.each do |name|
-          next unless /\A[0-9a-f]{64}\z/.matches?(name)
+          next unless ENTRY_FILENAME.matches?(name)
 
           file = File.join(@cache_path, name)
           if entry = entry_from_file(file)
@@ -154,6 +155,40 @@ module Cache
           end
         end
       end
+    end
+
+    # Preemptively removes expired entries from the cache directory.
+    def cleanup
+      @mutex.synchronize do
+        files = begin
+          Dir.children(@cache_path)
+        rescue File::NotFoundError
+          clear_keys
+          return
+        end
+
+        files.each do |name|
+          next unless ENTRY_FILENAME.matches?(name)
+
+          file = File.join(@cache_path, name)
+          if entry = entry_from_file(file)
+            if entry.expired?
+              begin
+                File.delete(file)
+              rescue File::NotFoundError
+              end
+
+              if key = entry.key
+                all_keys.delete(key)
+              end
+            end
+          end
+        end
+
+        all_keys.reject! { |key| !File.exists?(key_file(key)) }
+      end
+
+      nil
     end
 
     private def entry_for(key : String)

@@ -90,5 +90,18 @@ module Cache
         @cache.clear
       end
     end
+
+    # Preemptively removes expired entries from the cache.
+    def cleanup
+      @mutex.synchronize do
+        @cache.reject! do |key, entry|
+          expired = entry.expired?
+          all_keys.delete(key) if expired
+          expired
+        end
+      end
+
+      nil
+    end
   end
 end
