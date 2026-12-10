@@ -129,6 +129,12 @@ module Cache
     # Options are passed to the underlying cache implementation.
     abstract def clear
 
+    # Preemptively removes expired entries from the cache.
+    #
+    # Subclasses can override this to reclaim memory or disk space.
+    def cleanup
+    end
+
     private def clear_keys
       @mutex.synchronize { all_keys.clear }
     end
