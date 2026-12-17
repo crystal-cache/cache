@@ -37,14 +37,14 @@ end
 describe Cache do
   context "concurrency" do
     context Cache::MemoryStore do
-      it "handles parallel read, write, fetch, exists?, keys, delete, and clear" do
+      it "handles parallel read, write, fetch, exists?, keys, delete, cleanup, and clear" do
         [false, true].each do |compress|
           store = Cache::MemoryStore(String).new(expires_in: 1.minute, compress: compress)
 
           run_parallel(4) do |worker_id|
             200.times do |i|
               key = "key-#{i % 16}"
-              case i % 7
+              case i % 8
               when 0
                 store.write(key, "val-#{worker_id}-#{i}")
               when 1
@@ -57,6 +57,8 @@ describe Cache do
                 store.keys
               when 5
                 store.delete(key)
+              when 6
+                store.cleanup
               else
                 store.clear if i % 49 == 0
               end
@@ -99,7 +101,7 @@ describe Cache do
     end
 
     context Cache::FileStore do
-      it "handles parallel read, write, fetch, exists?, keys, delete, and clear" do
+      it "handles parallel read, write, fetch, exists?, keys, delete, cleanup, and clear" do
         [false, true].each do |compress|
           cache_path = File.join(Dir.tempdir, "cache-concurrency-#{Random::Secure.hex(8)}")
           Dir.mkdir_p(cache_path)
@@ -110,7 +112,7 @@ describe Cache do
             run_parallel(4) do |worker_id|
               60.times do |i|
                 key = "key-#{i % 8}"
-                case i % 7
+                case i % 8
                 when 0
                   store.write(key, "val-#{worker_id}-#{i}")
                 when 1
@@ -123,6 +125,8 @@ describe Cache do
                   store.keys
                 when 5
                   store.delete(key)
+                when 6
+                  store.cleanup
                 else
                   store.clear if i % 21 == 0
                 end

@@ -211,6 +211,22 @@ store.read("foo") # => nil
 store.read("baz") # => nil
 ```
 
+#### cleanup
+
+Preemptively removes expired entries from the cache while keeping active entries intact.
+
+```crystal
+store = Cache::MemoryStore(String).new(12.hours)
+
+store.write("short", "value", expires_in: 1.second)
+store.write("long", "value", expires_in: 1.hour)
+
+# After 1 second has elapsed:
+store.cleanup
+store.exists?("short") # => false
+store.exists?("long")  # => true
+```
+
 #### exists?
 
 Checks if a key exists in the cache. Returns `true` if the key exists and has not expired, `false` otherwise.

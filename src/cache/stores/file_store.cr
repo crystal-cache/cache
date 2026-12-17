@@ -3,6 +3,17 @@ require "file_utils"
 require "digest/sha256"
 
 module Cache
+  private struct EntryMetadata
+    include YAML::Serializable
+
+    getter expires_at : Time
+    getter key : String? = nil
+
+    def expired?
+      @expires_at <= Time.utc
+    end
+  end
+
   # A cache store implementation which stores everything on the filesystem.
   #
   # Cached data are not compressed by default for String values. To enable compression, pass `compress: true` to the initializer.
@@ -15,7 +26,8 @@ module Cache
   # end
   # ```
   struct FileStore(V) < Store(V)
-    EXCLUDED_DIRS = [".", ".."]
+    EXCLUDED_DIRS  = [".", ".."]
+    private ENTRY_FILENAME = /\A[0-9a-f]{64}\z/
 
     property cache_path
 
@@ -31,7 +43,7 @@ module Cache
         end
 
         files.each do |name|
-          next unless /\A[0-9a-f]{64}\z/.matches?(name)
+          next unless ENTRY_FILENAME.matches?(name)
 
           file = File.join(@cache_path, name)
           if entry = entry_from_file(file)
@@ -72,7 +84,9 @@ module Cache
       tmp_file = "#{file}.#{Random::Secure.hex(8)}.tmp"
       begin
         File.write(tmp_file, entry.to_yaml)
-        File.rename(tmp_file, file)
+        with_cache_dir_lock do
+          File.rename(tmp_file, file)
+        end
       rescue ex
         begin
           File.delete(tmp_file)
@@ -156,6 +170,50 @@ module Cache
       end
     end
 
+    # Preemptively removes expired entries from the cache directory.
+    def cleanup
+      @mutex.synchronize do
+        files = begin
+          Dir.children(@cache_path)
+        rescue File::NotFoundError
+          clear_keys
+          return
+        end
+
+        files.each do |name|
+          next unless ENTRY_FILENAME.matches?(name)
+
+          file = File.join(@cache_path, name)
+          entry = entry_metadata_from_file(file)
+          next unless entry && entry.expired?
+
+          delete_expired_entry(file)
+        end
+
+        all_keys.reject! { |key| !File.exists?(key_file(key)) }
+      end
+
+      nil
+    end
+
+    private def delete_expired_entry(file : String)
+      with_cache_dir_lock do
+        if entry = entry_metadata_from_file(file)
+          return unless entry.expired?
+
+          begin
+            File.delete(file)
+          rescue File::NotFoundError
+          end
+
+          if key = entry.key
+            all_keys.delete(key)
+          end
+        end
+      end
+    rescue File::NotFoundError
+    end
+
     private def entry_for(key : String)
       entry_from_file(key_file(key))
     end
@@ -164,6 +222,18 @@ module Cache
       Entry(V).from_yaml(File.read(file))
     rescue File::NotFoundError
       nil
+    end
+
+    private def entry_metadata_from_file(file : String)
+      EntryMetadata.from_yaml(File.read(file))
+    rescue File::NotFoundError | YAML::ParseException
+      nil
+    end
+
+    private def with_cache_dir_lock(&)
+      File.open(@cache_path) do |dir|
+        dir.flock_exclusive { yield }
+      end
     end
 
     # Make sure a file path's directories exist.
