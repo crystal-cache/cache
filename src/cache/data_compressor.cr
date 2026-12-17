@@ -7,7 +7,12 @@ module Cache
     def deflate(data : String) : String
       io = IO::Memory.new
 
-      Compress::Zlib::Writer.open(io, &.print(data))
+      writer = Compress::Zlib::Writer.new(io)
+      begin
+        writer.print(data)
+      ensure
+        writer.close
+      end
 
       # base64-encode the compressed data to make it printable
       Base64.encode(io.to_s)
@@ -18,7 +23,12 @@ module Cache
 
       io = IO::Memory.new(encoded_data.to_slice)
 
-      Compress::Zlib::Reader.open(io, &.gets_to_end)
+      reader = Compress::Zlib::Reader.new(io)
+      begin
+        reader.gets_to_end
+      ensure
+        reader.close
+      end
     end
   end
 end
