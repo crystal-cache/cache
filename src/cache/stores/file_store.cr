@@ -28,6 +28,7 @@ module Cache
   struct FileStore(V) < Store(V)
     EXCLUDED_DIRS = [".", ".."]
 
+    private LOCK_FILENAME  = ".cache.lock"
     private ENTRY_FILENAME = /\A[0-9a-f]{64}\z/
 
     property cache_path
@@ -159,7 +160,9 @@ module Cache
           return
         end
 
-        root_dirs = root_dirs.reject { |entry| EXCLUDED_DIRS.includes?(entry) }
+        root_dirs = root_dirs.reject do |entry|
+          EXCLUDED_DIRS.includes?(entry) || entry == LOCK_FILENAME
+        end
 
         root_dirs.each do |entry|
           path = File.join(cache_path, entry)
@@ -232,8 +235,8 @@ module Cache
     end
 
     private def with_cache_dir_lock(&)
-      File.open(@cache_path) do |dir|
-        dir.flock_exclusive { yield }
+      File.open(File.join(@cache_path, LOCK_FILENAME), "a") do |lock|
+        lock.flock_exclusive { yield }
       end
     end
 

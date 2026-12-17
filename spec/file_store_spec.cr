@@ -180,6 +180,16 @@ describe Cache do
       store.clear
     end
 
+    it "preserves the lock file when clearing entries" do
+      store = Cache::FileStore(String).new(12.hours, cache_path: cache_path)
+      store.write("foo", "bar")
+
+      store.clear
+
+      store.read("foo").should be_nil
+      File.file?(File.join(cache_path, ".cache.lock")).should be_true
+    end
+
     it "stores keys safely inside the cache path" do
       store = Cache::FileStore(String).new(12.hours, cache_path: cache_path)
 
