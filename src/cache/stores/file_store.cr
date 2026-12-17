@@ -26,7 +26,7 @@ module Cache
   # end
   # ```
   struct FileStore(V) < Store(V)
-    EXCLUDED_DIRS          = [".", ".."]
+    EXCLUDED_DIRS  = [".", ".."]
     private ENTRY_FILENAME = /\A[0-9a-f]{64}\z/
 
     property cache_path
