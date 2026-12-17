@@ -2,6 +2,10 @@
 
 ## [...]
 
+## 1.2.1
+
+* Add `cleanup` to `MemoryStore` and `FileStore` to remove expired entries without waiting for a read. [PR #52](https://github.com/crystal-cache/cache/pull/52)
+
 ## 1.2.0
 
 * Make `FileStore#keys` discover entries written by other instances by persisting original keys; older entries remain readable but must be rewritten to appear in key listings
